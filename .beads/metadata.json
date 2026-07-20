@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "tauri_app_verify",
+  "project_id": "42116b4e-fa39-4ea3-8c06-2a35cd14887e"
+}
