@@ -196,8 +196,7 @@ pub struct LlmResponse {
     pub content: String,
 }
 
-/// HTTP client for the LiteLLM proxy.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct LlmClient {
     config: LlmConfig,
     client: reqwest::Client,

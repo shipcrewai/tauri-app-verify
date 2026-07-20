@@ -7,6 +7,7 @@ use tokio::time::sleep;
 /// Cloud fallback is intentionally **not** implemented here; the LiteLLM proxy
 /// handles model-group fallbacks. This router only applies client-side timeout
 /// and retry policy.
+#[derive(Debug, Clone)]
 pub struct LlmRouter {
     client: LlmClient,
 }

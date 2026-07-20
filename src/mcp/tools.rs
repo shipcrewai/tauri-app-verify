@@ -21,7 +21,7 @@ pub struct VerifyAutonomousParams {
     pub source_url: Option<String>,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
 pub struct VerifyLiveParams {
     pub repo_key: String,
     pub task: String,

@@ -7,6 +7,7 @@
 use crate::CaptureResult;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 
 pub mod webkit;
 
@@ -46,14 +47,14 @@ pub trait CaptureBackend {
 }
 
 /// Return the backend for the current platform.
-pub fn current() -> Box<dyn CaptureBackend + Send + Sync> {
+pub fn current() -> Arc<dyn CaptureBackend + Send + Sync> {
     #[cfg(target_os = "macos")]
     {
-        Box::new(webkit::MacOSCaptureBackend::new())
+        Arc::new(webkit::MacOSCaptureBackend::new())
     }
     #[cfg(not(target_os = "macos"))]
     {
-        Box::new(UnsupportedBackend)
+        Arc::new(UnsupportedBackend)
     }
 }
 

@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
+pub mod build;
 pub mod capture;
+pub mod live;
 pub mod llm;
 pub mod mcp;
 pub mod report;

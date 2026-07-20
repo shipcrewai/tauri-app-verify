@@ -6,6 +6,7 @@ use crate::report::structured::{AiAssessment, AssessmentStatus, VerifyReport};
 use crate::storage::baseline;
 use crate::verify::diff::diff_capture_against_baseline;
 use crate::{BaselineConfig, CaptureResult};
+use std::sync::Arc;
 use thiserror::Error;
 
 /// Errors that can occur during the self-verify orchestration.
@@ -29,7 +30,7 @@ pub enum SelfVerifyError {
 /// Orchestrates capture, optional baseline diff, LLM assessment, and report
 /// construction for the `self_verify` tool.
 pub struct SelfVerifyEngine {
-    capture_backend: Box<dyn CaptureBackend + Send + Sync>,
+    capture_backend: Arc<dyn CaptureBackend + Send + Sync>,
     llm_router: LlmRouter,
     baseline_config: BaselineConfig,
 }
@@ -37,7 +38,7 @@ pub struct SelfVerifyEngine {
 impl SelfVerifyEngine {
     /// Create a new engine from its dependencies.
     pub fn new(
-        capture_backend: Box<dyn CaptureBackend + Send + Sync>,
+        capture_backend: Arc<dyn CaptureBackend + Send + Sync>,
         llm_router: LlmRouter,
         baseline_config: BaselineConfig,
     ) -> Self {
@@ -67,7 +68,18 @@ impl SelfVerifyEngine {
         checkpoint: Option<String>,
     ) -> Result<VerifyReport, SelfVerifyError> {
         let capture = self.capture_backend.capture(&repo_key).await?;
+        self.self_verify_with_capture(repo_key, task, checkpoint, capture)
+            .await
+    }
 
+    /// Run the assessment portion of self-verify using an already-captured state.
+    pub async fn self_verify_with_capture(
+        &self,
+        repo_key: String,
+        task: String,
+        checkpoint: Option<String>,
+        capture: CaptureResult,
+    ) -> Result<VerifyReport, SelfVerifyError> {
         let baseline_diff = if let Some(checkpoint) = checkpoint.as_ref() {
             let baseline =
                 baseline::load_baseline(&repo_key, checkpoint, &self.baseline_config.baseline_dir)?;
@@ -289,7 +301,7 @@ mod tests {
         let router = LlmRouter::new(client);
         let baseline_config = BaselineConfig::default();
         SelfVerifyEngine::new(
-            Box::new(MockCaptureBackend {
+            Arc::new(MockCaptureBackend {
                 capture: sample_capture(),
             }),
             router,

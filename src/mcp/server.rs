@@ -2,6 +2,8 @@ use crate::mcp::tools::*;
 use crate::report::human::report_to_markdown;
 use crate::report::structured::{AssessmentStatus, VerifyReport};
 use crate::tools::capture_baseline as capture_baseline_tool;
+use crate::tools::verify_autonomous as verify_autonomous_tool;
+use crate::tools::verify_live as verify_live_tool;
 use crate::verify::self_verify::{SelfVerifyEngine, SelfVerifyError};
 use crate::{BaselineConfig, CaptureResult};
 use rmcp::{
@@ -26,11 +28,16 @@ impl TauriVerifyServer {
     )]
     async fn verify_autonomous(
         &self,
-        _params: Parameters<VerifyAutonomousParams>,
+        params: Parameters<VerifyAutonomousParams>,
     ) -> Result<CallToolResult, McpError> {
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            "verify_autonomous is not yet implemented.",
-        )]))
+        let Parameters(args) = params;
+        match verify_autonomous_tool::verify_autonomous(args).await {
+            Ok(report) => Self::format_report_result(&report),
+            Err(e) => Err(McpError::internal_error(
+                format!("verify_autonomous failed: {e}"),
+                None,
+            )),
+        }
     }
 
     /// Attach to a running Tauri dev server and verify the current UI state.
@@ -40,11 +47,72 @@ impl TauriVerifyServer {
     )]
     async fn verify_live(
         &self,
-        _params: Parameters<VerifyLiveParams>,
+        params: Parameters<VerifyLiveParams>,
     ) -> Result<CallToolResult, McpError> {
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            "verify_live is not yet implemented.",
-        )]))
+        let engine = SelfVerifyEngine::default_for_baseline_config(BaselineConfig::default())
+            .map_err(|e| {
+                McpError::internal_error(format!("failed to build self_verify engine: {e}"), None)
+            })?;
+        self.run_verify_live_with_engine(params, &engine).await
+    }
+
+    async fn run_verify_live_with_engine(
+        &self,
+        params: Parameters<VerifyLiveParams>,
+        engine: &SelfVerifyEngine,
+    ) -> Result<CallToolResult, McpError> {
+        let Parameters(args) = params;
+        match verify_live_tool::verify_live_with_engine(
+            args.clone(),
+            engine,
+            crate::live::discover::DEFAULT_INSPECTOR_URL,
+        )
+        .await
+        {
+            Ok(report) => Self::format_report_result(&report),
+            Err(verify_live_tool::VerifyLiveError::Live(
+                crate::live::error::LiveError::NoDevServer { repo_key, message },
+            )) => {
+                let report = VerifyReport {
+                    assessment_id: format!(
+                        "no-dev-server-{}",
+                        chrono::Utc::now().timestamp_millis()
+                    ),
+                    repo_key,
+                    task: args.task,
+                    status: AssessmentStatus::Fail,
+                    confidence: 0.0,
+                    findings: vec![],
+                    proposed_fixes: vec![],
+                    raw_evidence: json!({
+                        "error": message,
+                        "inspector_url": "http://127.0.0.1:9222/json",
+                    }),
+                    screenshot_png: vec![],
+                    baseline_diff: None,
+                };
+                Self::format_report_result(&report)
+            }
+            Err(e) => Err(McpError::internal_error(
+                format!("verify_live failed: {e}"),
+                None,
+            )),
+        }
+    }
+
+    fn format_report_result(report: &VerifyReport) -> Result<CallToolResult, McpError> {
+        match report.status {
+            AssessmentStatus::NeedsReview => {
+                let markdown = report_to_markdown(report);
+                Ok(CallToolResult::success(vec![ContentBlock::text(markdown)]))
+            }
+            _ => {
+                let json = serde_json::to_string(report).map_err(|e| {
+                    McpError::internal_error(format!("failed to serialize report: {e}"), None)
+                })?;
+                Ok(CallToolResult::success(vec![ContentBlock::text(json)]))
+            }
+        }
     }
 
     /// Capture the current UI state and ask the vision model to verify it.
@@ -520,7 +588,7 @@ mod tests {
         let client = crate::llm::client::LlmClient::new(config).unwrap();
         let router = LlmRouter::new(client);
         SelfVerifyEngine::new(
-            Box::new(MockCaptureBackend),
+            Arc::new(MockCaptureBackend),
             router,
             BaselineConfig::default(),
         )

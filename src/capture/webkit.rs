@@ -16,7 +16,7 @@ mod macos_impl {
     use crate::capture::CaptureError;
     use crate::CaptureResult;
     use futures::{SinkExt, StreamExt};
-    use objc::runtime::{Object, YES};
+    use objc::runtime::{Class, Object, YES};
     use objc::{class, msg_send, sel, sel_impl};
     use serde_json::Value;
     use std::ffi::CString;
@@ -326,6 +326,7 @@ mod macos_impl {
     }
 
     #[link(name = "CoreGraphics", kind = "framework")]
+    #[link(name = "AppKit", kind = "framework")]
     extern "C" {
         fn CGWindowListCreateImage(
             screen_bounds: CGRect,
@@ -335,8 +336,14 @@ mod macos_impl {
         ) -> *mut Object;
     }
 
-    fn capture_screen_png() -> Result<Vec<u8>, CaptureError> {
+    pub fn capture_screen_png() -> Result<Vec<u8>, CaptureError> {
         unsafe {
+            let bitmap_class = Class::get("NSBitmapImageRep").ok_or_else(|| {
+                CaptureError::MacOS(
+                    "NSBitmapImageRep is not available (AppKit not loaded)".to_string(),
+                )
+            })?;
+
             let bounds = CGRect {
                 origin: CGPoint { x: 0.0, y: 0.0 },
                 size: CGSize {
@@ -350,7 +357,7 @@ mod macos_impl {
                     "screen capture returned no image".to_string(),
                 ));
             }
-            let bitmap: *mut Object = msg_send![class!(NSBitmapImageRep), alloc];
+            let bitmap: *mut Object = msg_send![bitmap_class, alloc];
             let bitmap: *mut Object = msg_send![bitmap, initWithCGImage:cg_image];
             if bitmap.is_null() {
                 return Err(CaptureError::MacOS(
@@ -417,8 +424,18 @@ mod macos_impl {
 #[cfg(target_os = "macos")]
 pub use macos_impl::MacOSCaptureBackend;
 
+#[cfg(target_os = "macos")]
+pub use macos_impl::capture_screen_png;
+
 #[cfg(not(target_os = "macos"))]
 pub struct MacOSCaptureBackend;
+
+#[cfg(not(target_os = "macos"))]
+pub fn capture_screen_png() -> Result<Vec<u8>, crate::capture::CaptureError> {
+    Err(crate::capture::CaptureError::NotSupported(
+        "screen capture is only implemented on macOS in this release".to_string(),
+    ))
+}
 
 #[cfg(not(target_os = "macos"))]
 impl Default for MacOSCaptureBackend {
