@@ -1,9 +1,10 @@
 use crate::CaptureResult;
 use image::{DynamicImage, Rgba};
+use schemars::JsonSchema;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
-#[derive(Debug, Default, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, serde::Serialize, serde::Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub struct DiffResult {
     pub image_diff_ratio: f64,

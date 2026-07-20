@@ -1,0 +1,158 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "VerifyReport",
+  "description": "Complete machine-readable verification report, including the raw\nscreenshot, baseline diff, and the AI assessment.",
+  "type": "object",
+  "properties": {
+    "assessment_id": {
+      "type": "string"
+    },
+    "baseline_diff": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/DiffResult"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "confidence": {
+      "type": "number",
+      "format": "double",
+      "maximum": 1.0,
+      "minimum": 0.0
+    },
+    "findings": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Finding"
+      }
+    },
+    "proposed_fixes": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/ProposedFix"
+      }
+    },
+    "raw_evidence": {
+      "default": null
+    },
+    "repo_key": {
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/AssessmentStatus"
+    },
+    "task": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "assessment_id",
+    "repo_key",
+    "task",
+    "status",
+    "confidence"
+  ],
+  "$defs": {
+    "AssessmentStatus": {
+      "description": "High-level outcome of a verification assessment.",
+      "type": "string",
+      "enum": [
+        "pass",
+        "needs_review",
+        "fail"
+      ]
+    },
+    "Check": {
+      "description": "A single verification check performed by the AI.",
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "details": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/AssessmentStatus"
+        }
+      },
+      "required": [
+        "name",
+        "description",
+        "status",
+        "details"
+      ]
+    },
+    "DiffResult": {
+      "type": "object",
+      "properties": {
+        "changed_selectors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "dom_drift_summary": {
+          "type": "string"
+        },
+        "image_diff_ratio": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "image_diff_ratio",
+        "dom_drift_summary",
+        "changed_selectors"
+      ]
+    },
+    "Finding": {
+      "description": "A finding is a check result with additional human-readable detail.",
+      "type": "object",
+      "properties": {
+        "check": {
+          "$ref": "#/$defs/Check"
+        },
+        "detail": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "check",
+        "detail"
+      ]
+    },
+    "ProposedFix": {
+      "description": "A proposed fix surfaced by the AI assessment.",
+      "type": "object",
+      "properties": {
+        "code_snippet": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": "string"
+        },
+        "file_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "description"
+      ]
+    }
+  }
+}

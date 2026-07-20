@@ -1,8 +1,9 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 /// High-level outcome of a verification assessment.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AssessmentStatus {
     Pass,
@@ -11,7 +12,7 @@ pub enum AssessmentStatus {
 }
 
 /// A single verification check performed by the AI.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Check {
     pub name: String,
     pub description: String,
@@ -20,14 +21,14 @@ pub struct Check {
 }
 
 /// A finding is a check result with additional human-readable detail.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct Finding {
     pub check: Check,
     pub detail: String,
 }
 
 /// A proposed fix surfaced by the AI assessment.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct ProposedFix {
     pub description: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -40,10 +41,11 @@ pub struct ProposedFix {
 ///
 /// The model is asked to return JSON matching this shape.  Fields are
 /// defaulted where possible so that a minimally valid response still parses.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct AiAssessment {
     pub status: AssessmentStatus,
     #[serde(default)]
+    #[schemars(range(min = 0.0, max = 1.0))]
     pub confidence: f64,
     #[serde(default)]
     pub findings: Vec<Finding>,
@@ -55,12 +57,13 @@ pub struct AiAssessment {
 
 /// Complete machine-readable verification report, including the raw
 /// screenshot, baseline diff, and the AI assessment.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct VerifyReport {
     pub assessment_id: String,
     pub repo_key: String,
     pub task: String,
     pub status: AssessmentStatus,
+    #[schemars(range(min = 0.0, max = 1.0))]
     pub confidence: f64,
     #[serde(default)]
     pub findings: Vec<Finding>,
@@ -69,13 +72,14 @@ pub struct VerifyReport {
     #[serde(default)]
     pub raw_evidence: serde_json::Value,
     #[serde(skip)]
+    #[schemars(skip)]
     pub screenshot_png: Vec<u8>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub baseline_diff: Option<crate::verify::diff::DiffResult>,
 }
 
 /// Record of a human action on an assessment.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, JsonSchema)]
 pub struct HumanValidation {
     pub assessment_id: String,
     pub actor: String,
@@ -98,6 +102,60 @@ pub enum ReportError {
     Parse(#[from] serde_json::Error),
 }
 
+fn require_nonempty(value: &str, field: &str) -> Result<(), ReportError> {
+    if value.trim().is_empty() {
+        Err(ReportError::MissingField(field.to_string()))
+    } else {
+        Ok(())
+    }
+}
+
+fn validate_confidence(confidence: f64) -> Result<(), ReportError> {
+    if confidence.is_nan() || confidence < 0.0 || confidence > 1.0 {
+        Err(ReportError::InvalidConfidence(confidence))
+    } else {
+        Ok(())
+    }
+}
+
+impl AssessmentStatus {
+    /// Return the snake_case string used during serialization.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AssessmentStatus::Pass => "pass",
+            AssessmentStatus::NeedsReview => "needs_review",
+            AssessmentStatus::Fail => "fail",
+        }
+    }
+}
+
+impl Check {
+    /// Validate that all required fields are non-empty.
+    pub fn validate(&self) -> Result<(), ReportError> {
+        require_nonempty(&self.name, "check.name")?;
+        require_nonempty(&self.description, "check.description")?;
+        require_nonempty(&self.details, "check.details")?;
+        Ok(())
+    }
+}
+
+impl Finding {
+    /// Validate the nested check and required detail field.
+    pub fn validate(&self) -> Result<(), ReportError> {
+        self.check.validate()?;
+        require_nonempty(&self.detail, "finding.detail")?;
+        Ok(())
+    }
+}
+
+impl ProposedFix {
+    /// Validate that the description is non-empty.
+    pub fn validate(&self) -> Result<(), ReportError> {
+        require_nonempty(&self.description, "proposed_fix.description")?;
+        Ok(())
+    }
+}
+
 impl AiAssessment {
     /// Clamp confidence to the [0, 1] interval and validate basic invariants.
     pub fn normalize(&mut self) -> Result<(), ReportError> {
@@ -105,6 +163,45 @@ impl AiAssessment {
             return Err(ReportError::InvalidConfidence(self.confidence));
         }
         self.confidence = self.confidence.clamp(0.0, 1.0);
+        Ok(())
+    }
+
+    /// Validate confidence bounds and recursively validate findings/fixes.
+    pub fn validate(&self) -> Result<(), ReportError> {
+        validate_confidence(self.confidence)?;
+        for finding in &self.findings {
+            finding.validate()?;
+        }
+        for fix in &self.proposed_fixes {
+            fix.validate()?;
+        }
+        Ok(())
+    }
+}
+
+impl VerifyReport {
+    /// Validate all required fields, confidence bounds, enum values, and nested items.
+    pub fn validate(&self) -> Result<(), ReportError> {
+        require_nonempty(&self.assessment_id, "assessment_id")?;
+        require_nonempty(&self.repo_key, "repo_key")?;
+        require_nonempty(&self.task, "task")?;
+        validate_confidence(self.confidence)?;
+        for finding in &self.findings {
+            finding.validate()?;
+        }
+        for fix in &self.proposed_fixes {
+            fix.validate()?;
+        }
+        Ok(())
+    }
+}
+
+impl HumanValidation {
+    /// Validate all required fields.
+    pub fn validate(&self) -> Result<(), ReportError> {
+        require_nonempty(&self.assessment_id, "assessment_id")?;
+        require_nonempty(&self.actor, "actor")?;
+        require_nonempty(&self.action, "action")?;
         Ok(())
     }
 }
