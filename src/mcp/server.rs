@@ -1,5 +1,8 @@
 use crate::mcp::tools::*;
+use crate::report::human::report_to_markdown;
+use crate::report::structured::{AssessmentStatus, VerifyReport};
 use crate::tools::capture_baseline as capture_baseline_tool;
+use crate::verify::self_verify::{SelfVerifyEngine, SelfVerifyError};
 use crate::{BaselineConfig, CaptureResult};
 use rmcp::{
     handler::server::wrapper::Parameters, model::*, tool, tool_handler, tool_router,
@@ -51,11 +54,69 @@ impl TauriVerifyServer {
     )]
     async fn self_verify(
         &self,
-        _params: Parameters<SelfVerifyParams>,
+        params: Parameters<SelfVerifyParams>,
     ) -> Result<CallToolResult, McpError> {
-        Ok(CallToolResult::success(vec![ContentBlock::text(
-            "self_verify is not yet implemented.",
-        )]))
+        let engine = SelfVerifyEngine::default_for_baseline_config(BaselineConfig::default())
+            .map_err(|e| {
+                McpError::internal_error(format!("failed to build self_verify engine: {e}"), None)
+            })?;
+        self.run_self_verify_with_engine(params, engine).await
+    }
+
+    async fn run_self_verify_with_engine(
+        &self,
+        params: Parameters<SelfVerifyParams>,
+        engine: SelfVerifyEngine,
+    ) -> Result<CallToolResult, McpError> {
+        let Parameters(args) = params;
+        let repo_key = args.repo_key.clone();
+        let task = args.task.clone();
+
+        match engine.self_verify(repo_key, task, args.checkpoint).await {
+            Ok(report) => match report.status {
+                AssessmentStatus::NeedsReview => {
+                    let markdown = report_to_markdown(&report);
+                    Ok(CallToolResult::success(vec![ContentBlock::text(markdown)]))
+                }
+                _ => {
+                    let json = serde_json::to_string(&report).map_err(|e| {
+                        McpError::internal_error(format!("failed to serialize report: {e}"), None)
+                    })?;
+                    Ok(CallToolResult::success(vec![ContentBlock::text(json)]))
+                }
+            },
+            Err(SelfVerifyError::Parse {
+                raw_evidence,
+                parse_error,
+            }) => {
+                let report = VerifyReport {
+                    assessment_id: format!("parse-error-{}", chrono::Utc::now().timestamp_millis()),
+                    repo_key: args.repo_key,
+                    task: args.task,
+                    status: AssessmentStatus::Fail,
+                    confidence: 0.0,
+                    findings: vec![],
+                    proposed_fixes: vec![],
+                    raw_evidence: serde_json::json!({
+                        "parse_error": parse_error,
+                        "raw_llm_response": raw_evidence,
+                    }),
+                    screenshot_png: vec![],
+                    baseline_diff: None,
+                };
+                let json = serde_json::to_string(&report).map_err(|e| {
+                    McpError::internal_error(
+                        format!("failed to serialize parse-error report: {e}"),
+                        None,
+                    )
+                })?;
+                Ok(CallToolResult::success(vec![ContentBlock::text(json)]))
+            }
+            Err(e) => Err(McpError::internal_error(
+                format!("self_verify failed: {e}"),
+                None,
+            )),
+        }
     }
 
     /// Capture the current UI state as a baseline for future comparisons.
@@ -168,10 +229,21 @@ impl ServerHandler for TauriVerifyServer {}
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::llm::client::LlmConfig;
+    use crate::llm::routing::LlmRouter;
+    use axum::body::Body;
+    use axum::extract::State;
+    use axum::http::StatusCode;
+    use axum::response::Response;
+    use axum::routing::post;
+    use axum::Router;
+    use rmcp::handler::server::wrapper::Parameters;
     use rmcp::model::CallToolRequestParams;
     use rmcp::ServiceExt;
     use std::collections::HashSet;
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Arc;
+    use tokio::net::TcpListener;
     use tokio::time::Duration;
 
     #[test]
@@ -294,6 +366,164 @@ mod tests {
         client.cancel().await?;
         ct.cancel();
         Ok(())
+    }
+
+    #[tokio::test]
+    async fn self_verify_tool_returns_json_for_high_confidence() {
+        let content = r#"{"status":"pass","confidence":0.95,"findings":[],"proposed_fixes":[],"raw_evidence":{}}"#;
+        let engine = make_mock_engine(content).await;
+        let server = TauriVerifyServer::new();
+        let params = Parameters(SelfVerifyParams {
+            repo_key: "repo".to_string(),
+            task: "Check UI".to_string(),
+            checkpoint: None,
+        });
+
+        let result = server
+            .run_self_verify_with_engine(params, engine)
+            .await
+            .unwrap();
+        let text = result
+            .content
+            .into_iter()
+            .next()
+            .and_then(|c| c.as_text().map(|t| t.text.clone()))
+            .expect("result should contain text");
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["status"], "pass");
+        assert_eq!(value["confidence"], 0.95);
+        assert!(value.get("screenshot_png").is_none());
+    }
+
+    #[tokio::test]
+    async fn self_verify_tool_returns_markdown_for_needs_review() {
+        let content = r#"{"status":"needs_review","confidence":0.82,"findings":[{"check":{"name":"alignment","description":"","status":"fail","details":""},"detail":"Alignment is off."}],"proposed_fixes":[],"raw_evidence":{}}"#;
+        let engine = make_mock_engine(content).await;
+        let server = TauriVerifyServer::new();
+        let params = Parameters(SelfVerifyParams {
+            repo_key: "repo".to_string(),
+            task: "Check alignment".to_string(),
+            checkpoint: None,
+        });
+
+        let result = server
+            .run_self_verify_with_engine(params, engine)
+            .await
+            .unwrap();
+        let text = result
+            .content
+            .into_iter()
+            .next()
+            .and_then(|c| c.as_text().map(|t| t.text.clone()))
+            .expect("result should contain text");
+        assert!(text.contains("# AI Assessment Report"));
+        assert!(text.contains("needs_review"));
+        assert!(text.contains("data:image/png;base64,"));
+        assert!(text.contains("Alignment is off."));
+    }
+
+    #[tokio::test]
+    async fn self_verify_tool_returns_fail_report_with_raw_evidence_for_invalid_json() {
+        let content = "not valid json";
+        let engine = make_mock_engine(content).await;
+        let server = TauriVerifyServer::new();
+        let params = Parameters(SelfVerifyParams {
+            repo_key: "repo".to_string(),
+            task: "Check UI".to_string(),
+            checkpoint: None,
+        });
+
+        let result = server
+            .run_self_verify_with_engine(params, engine)
+            .await
+            .unwrap();
+        let text = result
+            .content
+            .into_iter()
+            .next()
+            .and_then(|c| c.as_text().map(|t| t.text.clone()))
+            .expect("result should contain text");
+        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(value["status"], "fail");
+        assert_eq!(value["confidence"], 0.0);
+        let raw = value["raw_evidence"]
+            .as_object()
+            .expect("raw_evidence should be an object");
+        assert!(raw["raw_llm_response"]
+            .as_str()
+            .unwrap()
+            .contains("not valid json"));
+    }
+
+    struct MockCaptureBackend;
+
+    impl crate::capture::CaptureBackend for MockCaptureBackend {
+        fn capture<'a>(
+            &'a self,
+            _url_or_target: &'a str,
+        ) -> std::pin::Pin<
+            Box<
+                dyn std::future::Future<
+                        Output = Result<CaptureResult, crate::capture::CaptureError>,
+                    > + Send
+                    + 'a,
+            >,
+        > {
+            Box::pin(async move {
+                Ok(CaptureResult {
+                    screenshot_png: vec![0x89, 0x50, 0x4e, 0x47],
+                    dom_json: r#"{"selector":"body"}"#.to_string(),
+                    styles_json: r#"{"body":{"color":"black"}}"#.to_string(),
+                })
+            })
+        }
+    }
+
+    #[derive(Clone)]
+    struct MockLlmState {
+        count: Arc<AtomicU32>,
+        body: Arc<str>,
+    }
+
+    async fn llm_mock_handler(State(state): State<MockLlmState>) -> Response {
+        state.count.fetch_add(1, Ordering::SeqCst);
+        let content = format!(
+            r#"{{"choices":[{{"message":{{"content":{}}}}}]}}"#,
+            serde_json::to_string(&state.body).unwrap()
+        );
+        Response::builder()
+            .status(StatusCode::OK)
+            .body(Body::from(content))
+            .unwrap()
+    }
+
+    async fn make_mock_engine(content: &str) -> SelfVerifyEngine {
+        let state = MockLlmState {
+            count: Arc::new(AtomicU32::new(0)),
+            body: Arc::from(content),
+        };
+        let app = Router::new()
+            .route("/v1/chat/completions", post(llm_mock_handler))
+            .with_state(state);
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let url = format!("http://127.0.0.1:{}", port);
+
+        let config = LlmConfig {
+            proxy_url: url,
+            retry_count: 0,
+            ..Default::default()
+        };
+        let client = crate::llm::client::LlmClient::new(config).unwrap();
+        let router = LlmRouter::new(client);
+        SelfVerifyEngine::new(
+            Box::new(MockCaptureBackend),
+            router,
+            BaselineConfig::default(),
+        )
     }
 
     #[test]

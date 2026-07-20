@@ -134,7 +134,8 @@ mod tests {
             .unwrap_err();
         let msg = err.to_string();
         assert!(
-            msg.contains("macOS backend error") || msg.contains("Safari remote inspector not reachable"),
+            msg.contains("macOS backend error")
+                || msg.contains("Safari remote inspector not reachable"),
             "expected macOS-specific error, got {msg}"
         );
     }

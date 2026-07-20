@@ -59,7 +59,8 @@ mod macos_impl {
         fn capture<'a>(
             &'a self,
             url_or_target: &'a str,
-        ) -> Pin<Box<dyn Future<Output = Result<CaptureResult, CaptureError>> + Send + 'a>> {
+        ) -> Pin<Box<dyn Future<Output = Result<CaptureResult, CaptureError>> + Send + 'a>>
+        {
             Box::pin(self.do_capture(url_or_target))
         }
     }
@@ -84,7 +85,12 @@ mod macos_impl {
 
     async fn capture_url(url: &str) -> Result<CaptureResult, CaptureError> {
         let (host, port, _path) = parse_http_url(url)?;
-        match timeout(Duration::from_secs(5), TcpStream::connect((host.as_str(), port))).await {
+        match timeout(
+            Duration::from_secs(5),
+            TcpStream::connect((host.as_str(), port)),
+        )
+        .await
+        {
             Ok(Ok(_)) => Err(CaptureError::MacOS(
                 "URL capture is not implemented by the macOS backend; provide a .app bundle target"
                     .to_string(),
@@ -124,9 +130,9 @@ mod macos_impl {
         // Give the target app time to start the remote inspector service.
         sleep(Duration::from_millis(1500)).await;
 
-        let inspector = discover_safari_inspector()
-            .await
-            .map_err(|e| CaptureError::MacOS(format!("Safari remote inspector not reachable: {e}")))?;
+        let inspector = discover_safari_inspector().await.map_err(|e| {
+            CaptureError::MacOS(format!("Safari remote inspector not reachable: {e}"))
+        })?;
 
         let (ws_stream, _) = connect_async(&inspector.web_socket_debugger_url)
             .await
@@ -214,9 +220,7 @@ mod macos_impl {
         let mut stream = TcpStream::connect((host.as_str(), port))
             .await
             .map_err(|e| CaptureError::NotReachable(format!("tcp connect failed: {e}")))?;
-        let request = format!(
-            "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
-        );
+        let request = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n");
         let (mut read, mut write) = stream.split();
         write.write_all(request.as_bytes()).await?;
         write.shutdown().await.ok();
@@ -230,7 +234,9 @@ mod macos_impl {
 
     fn parse_http_url(url: &str) -> Result<(String, u16, String), CaptureError> {
         let url = url.strip_prefix("http://").ok_or_else(|| {
-            CaptureError::ParseError("only http:// URLs are supported for inspector discovery".to_string())
+            CaptureError::ParseError(
+                "only http:// URLs are supported for inspector discovery".to_string(),
+            )
         })?;
         let (host_port, path) = url
             .split_once('/')
@@ -238,12 +244,7 @@ mod macos_impl {
             .unwrap_or((url, "/".to_string()));
         let (host, port) = host_port
             .split_once(':')
-            .map(|(h, p)| {
-                (
-                    h.to_string(),
-                    p.parse().unwrap_or(80),
-                )
-            })
+            .map(|(h, p)| (h.to_string(), p.parse().unwrap_or(80)))
             .unwrap_or((host_port.to_string(), 80));
         Ok((host, port, path))
     }

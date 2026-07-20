@@ -5,6 +5,7 @@ use std::path::PathBuf;
 pub mod capture;
 pub mod llm;
 pub mod mcp;
+pub mod report;
 pub mod storage;
 pub mod tools;
 pub mod verify;
