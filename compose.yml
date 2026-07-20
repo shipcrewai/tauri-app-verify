@@ -1,0 +1,60 @@
+services:
+  tauri-app-verify:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: tauri-app-verify
+    environment:
+      - TRANSPORT=${TRANSPORT:-sse}
+      - PORT=${PORT:-3000}
+      - HOST=${HOST:-0.0.0.0}
+      - ALLOW_REMOTE=${ALLOW_REMOTE:-true}
+      - LITELLM_URL=${LITELLM_URL:-http://litellm:4000}
+      - OLLAMA_URL=${OLLAMA_URL:-http://ollama:11434}
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
+    depends_on:
+      - litellm
+      - ollama
+    networks:
+      - tauri-app-verify
+
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    container_name: litellm
+    ports:
+      - "4000:4000"
+    volumes:
+      - ./litellm-config.yaml:/app/config.yaml:ro
+    command:
+      - "--config"
+      - "/app/config.yaml"
+      - "--port"
+      - "4000"
+    environment:
+      - OLLAMA_API_BASE=${OLLAMA_URL:-http://ollama:11434}
+    networks:
+      - tauri-app-verify
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+    networks:
+      - tauri-app-verify
+
+networks:
+  tauri-app-verify:
+    driver: bridge
+
+volumes:
+  ollama-models:

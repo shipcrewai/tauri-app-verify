@@ -1,0 +1,11 @@
+.git
+.gitignore
+.beads
+docs/
+examples/
+target/
+tests/
+*.md
+Dockerfile
+compose.yml
+docker/README.md
