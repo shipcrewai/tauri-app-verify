@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "tauri-app-verify": {
+      "command": "docker",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "-p",
+        "3001:3001",
+        "-e",
+        "TRANSPORT=stdio",
+        "-e",
+        "LITELLM_URL",
+        "-e",
+        "OLLAMA_URL",
+        "tauri-app-verify:latest"
+      ],
+      "env": {
+        "TRANSPORT": "stdio",
+        "LITELLM_URL": "http://host.docker.internal:4000",
+        "OLLAMA_URL": "http://host.docker.internal:11434"
+      }
+    }
+  }
+}
