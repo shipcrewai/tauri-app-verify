@@ -15,6 +15,12 @@ use serde_json::json;
 #[derive(Clone)]
 pub struct TauriVerifyServer;
 
+impl Default for TauriVerifyServer {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[tool_router]
 impl TauriVerifyServer {
     pub fn new() -> Self {
@@ -622,10 +628,10 @@ mod tests {
         };
 
         let mut runtime_sorted = runtime_array.clone();
-        runtime_sorted.sort_by(|a, b| sort_by_name(a).cmp(&sort_by_name(b)));
+        runtime_sorted.sort_by_key(|a| sort_by_name(a));
 
         let mut file_sorted = file_array.clone();
-        file_sorted.sort_by(|a, b| sort_by_name(a).cmp(&sort_by_name(b)));
+        file_sorted.sort_by_key(|a| sort_by_name(a));
 
         assert_eq!(
             runtime_sorted, file_sorted,

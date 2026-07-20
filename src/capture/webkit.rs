@@ -325,6 +325,7 @@ mod macos_impl {
         size: CGSize,
     }
 
+    #[allow(clippy::duplicated_attributes)] // both CoreGraphics and AppKit are required frameworks
     #[link(name = "CoreGraphics", kind = "framework")]
     #[link(name = "AppKit", kind = "framework")]
     extern "C" {
