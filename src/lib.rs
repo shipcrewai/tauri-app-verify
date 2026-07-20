@@ -1,5 +1,9 @@
+#![allow(unexpected_cfgs)]
+
 use std::path::PathBuf;
 
+pub mod capture;
+pub mod llm;
 pub mod mcp;
 pub mod storage;
 pub mod tools;
