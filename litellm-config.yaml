@@ -1,0 +1,49 @@
+# Sample LiteLLM proxy configuration for tauri-app-verify.
+#
+# This config sets up a local-first vision model (Ollama) with a cloud fallback.
+# The Rust client sends OpenAI-compatible requests to this proxy; the proxy is
+# responsible for model routing, fallbacks, and retries.
+#
+# Run:
+#   litellm --config litellm-config.yaml
+#
+# no_cloud guard:
+#   When NO_CLOUD=true, the Rust client refuses to use a non-local proxy URL and
+#   the cloud-fallback model below must be removed so that screenshots and DOM
+#   data never leave the local machine. The no_cloud flag is a safety guard; the
+#   actual egress policy is enforced by what is configured in this proxy.
+
+general_settings:
+  # Optional: require a master key for the proxy. Set via LITELLM_MASTER_KEY.
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+model_list:
+  # Primary local Ollama vision model. The model_name is the value the Rust
+  # client sends in the `model` field of the chat completion request.
+  - model_name: ollama/llama3.2-vision
+    litellm_params:
+      model: ollama_chat/llama3.2-vision
+      api_base: http://127.0.0.1:11434
+      timeout: 60
+
+  # Cloud fallback used when the local Ollama model is unavailable or returns
+  # low confidence. Remove this entry entirely when NO_CLOUD=true.
+  - model_name: gpt-4o
+    litellm_params:
+      model: openai/gpt-4o
+      api_base: https://api.openai.com/v1
+      api_key: os.environ/OPENAI_API_KEY
+      timeout: 120
+
+router_settings:
+  # Fallback from the local Ollama model to the cloud model. LiteLLM will
+  # automatically retry the cloud model if the Ollama group fails or times out.
+  fallbacks:
+    - ollama/llama3.2-vision:
+        - gpt-4o
+
+  # Number of retries on the router before declaring failure.
+  num_retries: 2
+
+  # Overall router timeout in seconds.
+  timeout: 90
