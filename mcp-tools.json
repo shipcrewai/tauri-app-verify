@@ -1,0 +1,207 @@
+[
+  {
+    "description": "Add a comment to a pending AI assessment.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "assessment_id": {
+          "type": "string"
+        },
+        "comment": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "assessment_id",
+        "comment"
+      ],
+      "type": "object"
+    },
+    "name": "add_assessment_comment"
+  },
+  {
+    "description": "Apply a proposed fix from an AI assessment.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "assessment_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "assessment_id"
+      ],
+      "type": "object"
+    },
+    "name": "apply_assessment_fix"
+  },
+  {
+    "description": "Approve a pending AI assessment.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "assessment_id": {
+          "type": "string"
+        },
+        "comment": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "assessment_id"
+      ],
+      "type": "object"
+    },
+    "name": "approve_assessment"
+  },
+  {
+    "description": "Capture the current UI state as a baseline for future comparisons.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "checkpoint": {
+          "type": "string"
+        },
+        "repo_key": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo_key",
+        "checkpoint"
+      ],
+      "type": "object"
+    },
+    "name": "capture_baseline"
+  },
+  {
+    "description": "Health check for the MCP server.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "name": "health/ping"
+  },
+  {
+    "description": "Reject a pending AI assessment.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "assessment_id": {
+          "type": "string"
+        },
+        "comment": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "assessment_id"
+      ],
+      "type": "object"
+    },
+    "name": "reject_assessment"
+  },
+  {
+    "description": "Capture the current UI state and ask the vision model to verify it.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "checkpoint": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo_key": {
+          "type": "string"
+        },
+        "task": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo_key",
+        "task"
+      ],
+      "type": "object"
+    },
+    "name": "self_verify"
+  },
+  {
+    "description": "Run a full autonomous verification from an isolated, deterministic build.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "checkpoint": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo_key": {
+          "type": "string"
+        },
+        "source_url": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "task": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "repo_key",
+        "task"
+      ],
+      "type": "object"
+    },
+    "name": "verify_autonomous"
+  },
+  {
+    "description": "Attach to a running Tauri dev server and verify the current UI state.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "checkpoint": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "repo_key": {
+          "type": "string"
+        },
+        "task": {
+          "type": "string"
+        },
+        "watch_changes": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "repo_key",
+        "task"
+      ],
+      "type": "object"
+    },
+    "name": "verify_live"
+  }
+]

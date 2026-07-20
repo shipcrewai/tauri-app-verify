@@ -46,8 +46,7 @@ fn image_diff_ratio(current: &DynamicImage, baseline: &DynamicImage) -> f64 {
     }
 
     let _total_pixels = (current.width() as u64) * (current.height() as u64);
-    let max_pixels = (current.width() as u64)
-        .max(baseline.width() as u64)
+    let max_pixels = (current.width() as u64).max(baseline.width() as u64)
         * (current.height() as u64).max(baseline.height() as u64);
 
     if max_pixels == 0 {
@@ -176,20 +175,14 @@ pub fn diff_capture_against_baseline(
         diff_styles(&current.styles_json, &baseline.styles_json)?;
 
     let mut changed_selectors: Vec<String> = dom_changed
-        .union(&styles_changed
-            .iter()
-            .cloned()
-            .collect::<BTreeSet<_>>())
+        .union(&styles_changed.iter().cloned().collect::<BTreeSet<_>>())
         .cloned()
         .collect();
     changed_selectors.sort();
 
     let mut summary_parts = Vec::new();
     if image_diff_ratio > 0.0 {
-        summary_parts.push(format!(
-            "image diff ratio: {:.4}",
-            image_diff_ratio
-        ));
+        summary_parts.push(format!("image diff ratio: {:.4}", image_diff_ratio));
     } else {
         summary_parts.push("screenshots identical".to_string());
     }
@@ -232,8 +225,11 @@ mod tests {
 
     fn encode_png(img: &DynamicImage) -> Vec<u8> {
         let mut bytes = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
-            .unwrap();
+        img.write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
+        .unwrap();
         bytes
     }
 
@@ -251,9 +247,7 @@ mod tests {
         let capture = solid_capture(Rgba([0, 0, 0, 255]));
         let baseline = capture.clone();
 
-        let diff = diff_capture_against_baseline(&capture, &baseline,
-        )
-        .unwrap();
+        let diff = diff_capture_against_baseline(&capture, &baseline).unwrap();
         assert_eq!(diff.image_diff_ratio, 0.0);
         assert!(diff.dom_drift_summary.contains("identical"));
         assert!(diff.changed_selectors.is_empty());
@@ -265,13 +259,15 @@ mod tests {
         let mut baseline = solid_capture(Rgba([0, 0, 0, 255]));
         baseline.styles_json = r#"{"body":{"color":"white"}}"#.to_string();
         baseline.screenshot_png = {
-            let img = DynamicImage::ImageRgba8(ImageBuffer::from_pixel(16, 16, Rgba([255, 255, 255, 255])));
+            let img = DynamicImage::ImageRgba8(ImageBuffer::from_pixel(
+                16,
+                16,
+                Rgba([255, 255, 255, 255]),
+            ));
             encode_png(&img)
         };
 
-        let diff = diff_capture_against_baseline(&current, &baseline,
-        )
-        .unwrap();
+        let diff = diff_capture_against_baseline(&current, &baseline).unwrap();
         assert!(diff.image_diff_ratio > 0.0);
         assert!(diff.image_diff_ratio <= 1.0);
         assert!(diff.dom_drift_summary.contains("image diff ratio"));
@@ -286,9 +282,7 @@ mod tests {
         let mut baseline = current.clone();
         baseline.dom_json = r#"{"selector":"body","children":[{"selector":"span"}]}"#.to_string();
 
-        let diff = diff_capture_against_baseline(&current, &baseline,
-        )
-        .unwrap();
+        let diff = diff_capture_against_baseline(&current, &baseline).unwrap();
         assert!(diff.changed_selectors.iter().any(|s| s == "body"));
         assert!(diff.dom_drift_summary.contains("DOM selectors changed"));
     }

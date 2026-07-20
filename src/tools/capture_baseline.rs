@@ -14,11 +14,8 @@ pub async fn capture_baseline(
     capture: CaptureResult,
     config: &BaselineConfig,
 ) -> Result<PathBuf, CaptureBaselineError> {
-    baseline::store_baseline(&repo_key,&checkpoint,
-        &capture,
-        &config.baseline_dir,
-    )
-    .map_err(CaptureBaselineError::Storage)
+    baseline::store_baseline(&repo_key, &checkpoint, &capture, &config.baseline_dir)
+        .map_err(CaptureBaselineError::Storage)
 }
 
 pub async fn load_baseline(
@@ -26,10 +23,8 @@ pub async fn load_baseline(
     checkpoint: String,
     config: &BaselineConfig,
 ) -> Result<CaptureResult, CaptureBaselineError> {
-    baseline::load_baseline(&repo_key,&checkpoint,
-        &config.baseline_dir,
-    )
-    .map_err(CaptureBaselineError::Storage)
+    baseline::load_baseline(&repo_key, &checkpoint, &config.baseline_dir)
+        .map_err(CaptureBaselineError::Storage)
 }
 
 #[cfg(test)]

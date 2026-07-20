@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 
+pub mod mcp;
 pub mod storage;
 pub mod tools;
 pub mod verify;

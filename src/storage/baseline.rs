@@ -9,9 +9,16 @@ pub enum BaselineError {
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
     #[error("missing baseline for {repo_key}/{checkpoint}. Capture one with `capture_baseline`.")]
-    Missing { repo_key: String, checkpoint: String },
+    Missing {
+        repo_key: String,
+        checkpoint: String,
+    },
     #[error("invalid baseline directory for {repo_key}/{checkpoint}: {message}")]
-    Invalid { repo_key: String, checkpoint: String, message: String },
+    Invalid {
+        repo_key: String,
+        checkpoint: String,
+        message: String,
+    },
 }
 
 fn sanitize_path_component(component: &str) -> String {

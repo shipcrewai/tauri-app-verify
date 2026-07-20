@@ -5,8 +5,11 @@ use tauri_app_verify::{BaselineConfig, CaptureResult};
 
 fn encode_png(img: &DynamicImage) -> Vec<u8> {
     let mut bytes = Vec::new();
-    img.write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
-        .unwrap();
+    img.write_to(
+        &mut std::io::Cursor::new(&mut bytes),
+        image::ImageFormat::Png,
+    )
+    .unwrap();
     bytes
 }
 
@@ -38,17 +41,13 @@ async fn integration_baseline_capture_and_diff() {
     .unwrap();
 
     // Identical comparison should report zero diff.
-    let diff = diff_capture_against_baseline(&baseline, &baseline,
-    )
-    .unwrap();
+    let diff = diff_capture_against_baseline(&baseline, &baseline).unwrap();
     assert_eq!(diff.image_diff_ratio, 0.0);
     assert!(diff.changed_selectors.is_empty());
 
     // Changed screenshot and DOM should report non-zero diff and selectors.
     let current = capture(Rgba([255, 0, 0, 255]), r#"{"selector":"main"}"#);
-    let diff = diff_capture_against_baseline(&current, &baseline,
-    )
-    .unwrap();
+    let diff = diff_capture_against_baseline(&current, &baseline).unwrap();
     assert!(diff.image_diff_ratio > 0.0);
     assert!(diff.dom_drift_summary.contains("DOM selectors changed"));
 }
@@ -56,6 +55,8 @@ async fn integration_baseline_capture_and_diff() {
 #[test]
 fn default_baseline_dir_is_under_cache() {
     let dir = tauri_app_verify::default_baseline_dir();
-    assert!(dir.components().any(|c| c.as_os_str() == "tauri-app-verify"));
+    assert!(dir
+        .components()
+        .any(|c| c.as_os_str() == "tauri-app-verify"));
     assert!(dir.components().any(|c| c.as_os_str() == "baselines"));
 }
