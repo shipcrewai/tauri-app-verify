@@ -1,0 +1,129 @@
+# oh-my-pi skill definition for tauri-app-verify
+# The MCP server does NOT parse this file. This YAML is consumed by the
+# oh-my-pi client to decide when to call which tool.
+
+name: tauri-app-verify
+description: |
+  Verify Tauri v2 desktop UI changes by capturing screenshots, DOM, and
+  computed styles from the macOS webview, then routing them through a local
+  vision model with an optional cloud fallback. This skill supports both
+  autonomous deterministic builds (Mode A) and live attachment to a running
+  dev server (Mode B).
+version: 0.1.0
+
+stage: experimental
+
+endpoint:
+  transport: sse
+  url: http://127.0.0.1:8787/mcp/sse
+  auth:
+    type: bearer
+    # The token is read by the oh-my-pi client from the TAV_AUTH_TOKEN
+    # environment variable; it is never parsed by the MCP server from this YAML.
+    env: TAV_AUTH_TOKEN
+
+model_routing:
+  primary: ollama/llama3.2-vision
+  fallback: openai/gpt-4o
+  timeout_seconds: 120
+  no_cloud: false
+
+tools:
+  self_verify:
+    description: |
+      Core verification tool. Captures the current UI state and asks the
+      vision model for a structured AI assessment. Use this as the default
+      verification step whenever the UI may have changed.
+    when: |
+      After any frontend, style, or Tauri configuration change where a
+      rendered screenshot is the source of truth.
+    inputs:
+      task: string
+      target: { type: object, required: [repo_key] }
+      baseline_checkpoint: string?
+
+  verify_autonomous:
+    description: |
+      Mode A. Clones the target repo into an isolated workspace, performs a
+      deterministic build, launches the app, and runs self_verify end-to-end.
+    when: |
+      Use for full builds from a clean state, CI-like checks, or when the
+      working tree has uncommitted dependencies that may affect the result.
+    inputs:
+      source: { type: string, description: git URL or local path }
+      task: string
+      baseline_checkpoint: string?
+
+  verify_live:
+    description: |
+      Mode B. Attaches to a running Tauri dev server, captures the current UI
+      state, and runs self_verify. Does not rebuild; it uses the existing dev
+      session.
+    when: |
+      Use while iteratively editing a Tauri app that is already running with
+      `npm run tauri dev` or equivalent.
+    inputs:
+      task: string
+      inspector_url: string?
+      baseline_checkpoint: string?
+
+  capture_baseline:
+    description: |
+      Saves the current UI state (screenshot, DOM, computed styles) as a named
+      baseline for future comparisons.
+    when: |
+      Use when the UI is in a known-good state so that subsequent verification
+      runs can diff against it.
+    inputs:
+      repo_key: string
+      checkpoint: string
+
+  present_for_human:
+    description: |
+      Converts an AI assessment into a human-readable Markdown report with
+      embedded screenshots, checklists, and proposed fixes. The server returns
+      the formatted report; the human decides whether to approve, reject, or
+      comment.
+    when: |
+      Use when self_verify returns medium or low confidence, or whenever a
+      human must validate the agent's assessment.
+    inputs:
+      assessment_id: string
+
+triggers:
+  autonomous:
+    name: autonomous-build
+    description: Run a full isolated build and verification.
+    when: |
+      The user asks for a clean build, a CI-style check, or a release-quality
+      verification. Also triggered when the agent detects a full dependency
+      change (e.g., Cargo.lock, package-lock.json) that invalidates a live
+      dev session.
+    tool: verify_autonomous
+
+  live:
+    name: dev-server-save
+    description: Verify the current UI state after a dev-server hot reload.
+    when: |
+      A file matching the patterns below is saved while a Tauri dev server is
+      running. The oh-my-pi client debounces saves and calls verify_live.
+    tool: verify_live
+    file_patterns:
+      - "*.tsx"
+      - "*.jsx"
+      - "*.vue"
+      - "*.svelte"
+      - "*.html"
+      - "*.css"
+      - "*.scss"
+      - "*.less"
+      - "src-tauri/**/*.rs"
+      - "src-tauri/**/*.json"
+      - "src-tauri/**/*.toml"
+    debounce_seconds: 2
+
+notes:
+  - "This YAML is client-side configuration for oh-my-pi only."
+  - "The MCP server is client-agnostic: the same tools are also exposed to Cursor and Claude Desktop via their own configuration files."
+  - "Model identifiers are passed through the LiteLLM proxy; the server only knows the proxy URL, not this routing table."
+  - "macOS webview capture is required for this skill; Windows and Linux capture are deferred to follow-up work."
