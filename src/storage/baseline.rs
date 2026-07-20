@@ -1,7 +1,7 @@
 use crate::CaptureResult;
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 #[derive(Debug, thiserror::Error)]
@@ -31,13 +31,13 @@ fn sanitize_path_component(component: &str) -> String {
         .collect()
 }
 
-pub fn baseline_path(repo_key: &str, checkpoint: &str, base_dir: &PathBuf) -> PathBuf {
+pub fn baseline_path(repo_key: &str, checkpoint: &str, base_dir: &Path) -> PathBuf {
     base_dir
         .join(sanitize_path_component(repo_key))
         .join(sanitize_path_component(checkpoint))
 }
 
-fn ensure_private_dir(path: &PathBuf) -> Result<(), BaselineError> {
+fn ensure_private_dir(path: &Path) -> Result<(), BaselineError> {
     if !path.exists() {
         fs::create_dir_all(path)?;
         #[cfg(unix)]
@@ -55,7 +55,7 @@ pub fn store_baseline(
     repo_key: &str,
     checkpoint: &str,
     capture: &CaptureResult,
-    base_dir: &PathBuf,
+    base_dir: &Path,
 ) -> Result<PathBuf, BaselineError> {
     let path = baseline_path(repo_key, checkpoint, base_dir);
     ensure_private_dir(&path)?;
@@ -70,7 +70,7 @@ pub fn store_baseline(
 pub fn load_baseline(
     repo_key: &str,
     checkpoint: &str,
-    base_dir: &PathBuf,
+    base_dir: &Path,
 ) -> Result<CaptureResult, BaselineError> {
     let path = baseline_path(repo_key, checkpoint, base_dir);
 
@@ -96,7 +96,7 @@ pub fn load_baseline(
     })
 }
 
-fn is_older_than_days(path: &PathBuf, retention_days: u64) -> io::Result<bool> {
+fn is_older_than_days(path: &Path, retention_days: u64) -> io::Result<bool> {
     let metadata = fs::metadata(path)?;
     let mtime = metadata.modified()?;
     let now = SystemTime::now();
@@ -104,11 +104,11 @@ fn is_older_than_days(path: &PathBuf, retention_days: u64) -> io::Result<bool> {
     Ok(elapsed.as_secs() > retention_days * 86400)
 }
 
-fn remove_dir_all_recursive(path: &PathBuf) -> io::Result<()> {
+fn remove_dir_all_recursive(path: &Path) -> io::Result<()> {
     fs::remove_dir_all(path)
 }
 
-pub fn prune_baselines(base_dir: &PathBuf, retention_days: u32) -> Result<usize, BaselineError> {
+pub fn prune_baselines(base_dir: &Path, retention_days: u32) -> Result<usize, BaselineError> {
     let retention_days = retention_days as u64;
     let mut removed = 0usize;
 

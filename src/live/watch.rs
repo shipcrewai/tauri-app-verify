@@ -89,6 +89,7 @@ mod tests {
     }
 
     impl LiveEvaluator for MockEvaluator {
+        #[allow(clippy::manual_async_fn)]
         fn evaluate<'a>(
             &'a mut self,
             _expression: &'a str,

@@ -154,8 +154,8 @@ pub fn read_toolchain(tauri_dir: &Path) -> Option<String> {
         }
         if in_toolchain && trimmed.starts_with("channel") {
             let value = trimmed
-                .splitn(2, '=')
-                .nth(1)?
+                .split_once('=')?
+                .1
                 .trim()
                 .trim_matches('"')
                 .trim_matches('\'')
@@ -175,6 +175,12 @@ pub fn default_toolchain() -> String {
 
 /// Production build driver that runs the real toolchain and package manager.
 pub struct DefaultBuildDriver;
+
+impl Default for DefaultBuildDriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl DefaultBuildDriver {
     pub fn new() -> Self {
@@ -289,7 +295,7 @@ fn parse_build_artifact(output: &[u8]) -> Option<PathBuf> {
         let value: serde_json::Value = serde_json::from_str(line).ok()?;
         if value.get("reason")?.as_str()? == "compiler-artifact" {
             let filenames = value.get("filenames")?.as_array()?;
-            for filename in filenames {
+            if let Some(filename) = filenames.iter().next() {
                 let path = filename.as_str()?;
                 // Cargo reports the executable path as the first filename for a binary target.
                 return Some(PathBuf::from(path));

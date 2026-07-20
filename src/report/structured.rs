@@ -111,7 +111,7 @@ fn require_nonempty(value: &str, field: &str) -> Result<(), ReportError> {
 }
 
 fn validate_confidence(confidence: f64) -> Result<(), ReportError> {
-    if confidence.is_nan() || confidence < 0.0 || confidence > 1.0 {
+    if confidence.is_nan() || !(0.0..=1.0).contains(&confidence) {
         Err(ReportError::InvalidConfidence(confidence))
     } else {
         Ok(())

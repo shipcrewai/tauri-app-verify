@@ -424,9 +424,11 @@ mod tests {
 
     #[tokio::test]
     async fn no_cloud_rejects_non_local_proxy() {
-        let mut config = LlmConfig::default();
-        config.proxy_url = "https://cloud.example.com".to_string();
-        config.no_cloud = true;
+        let config = LlmConfig {
+            proxy_url: "https://cloud.example.com".to_string(),
+            no_cloud: true,
+            ..Default::default()
+        };
 
         let err = LlmClient::new(config).unwrap_err();
         assert!(

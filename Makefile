@@ -1,7 +1,7 @@
 # Makefile for tauri-app-verify
 # Default target shows available commands.
 
-.PHONY: help build test run run-sse lint fmt check clean install docker-build docker-run compose-up compose-down
+.PHONY: help build test run run-sse lint fmt check clean install docker-build docker-run docker-run-sse compose-up compose-down coverage coverage-html coverage-open install-coverage
 
 .DEFAULT_GOAL := help
 
@@ -72,3 +72,19 @@ clean: ## Remove build artifacts (target/)
 
 install: ## Build and install the binary into ~/.cargo/bin
 	cargo install --path .
+
+# ---------------------------------------------------------------------------
+# Coverage
+# ---------------------------------------------------------------------------
+
+install-coverage: ## Install the cargo-llvm-cov coverage tool
+	cargo install cargo-llvm-cov
+
+coverage: ## Run tests and print aggregate line coverage
+	@cargo llvm-cov --lcov --summary-only 2>/dev/null | awk '/^LF:/ {lf+=substr($$0,4)} /^LH:/ {lh+=substr($$0,4)} END {printf "Line coverage: %d / %d (%.1f%%)\n", lh, lf, (lh/lf)*100}'
+
+coverage-html: ## Generate an HTML coverage report under target/coverage
+	cargo llvm-cov --html --output-dir target/coverage
+
+coverage-open: ## Generate and open an HTML coverage report in the default browser
+	cargo llvm-cov --html --open --output-dir target/coverage

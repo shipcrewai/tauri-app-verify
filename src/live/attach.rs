@@ -19,6 +19,7 @@ pub struct LiveSession {
 pub trait LiveEvaluator {
     /// Evaluate `expression` in the target webview and return the raw
     /// `result.result` JSON value from the inspector.
+    #[allow(clippy::manual_async_fn)]
     fn evaluate<'a>(
         &'a mut self,
         expression: &'a str,
@@ -26,6 +27,7 @@ pub trait LiveEvaluator {
 }
 
 impl LiveEvaluator for LiveSession {
+    #[allow(clippy::manual_async_fn)]
     fn evaluate<'a>(
         &'a mut self,
         expression: &'a str,

@@ -37,7 +37,7 @@ impl Default for BaselineConfig {
 
 pub fn default_baseline_dir() -> PathBuf {
     dirs::cache_dir()
-        .unwrap_or_else(|| std::env::temp_dir())
+        .unwrap_or_else(std::env::temp_dir)
         .join("tauri-app-verify")
         .join("baselines")
 }

@@ -141,14 +141,14 @@ mod tests {
         );
     }
 
-    #[test]
+    #[tokio::test]
     #[cfg(not(target_os = "macos"))]
-    fn non_macos_backend_is_unsupported() {
+    async fn non_macos_backend_is_unsupported() {
         let backend = current();
-        let name = std::any::type_name_of_val(&*backend);
+        let err = backend.capture("anything").await.unwrap_err();
         assert!(
-            name.contains("UnsupportedBackend"),
-            "expected unsupported backend, got {name}"
+            matches!(err, CaptureError::NotSupported(_)),
+            "expected NotSupported error, got {err:?}"
         );
     }
 
